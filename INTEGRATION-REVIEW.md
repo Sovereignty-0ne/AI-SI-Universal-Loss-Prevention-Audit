@@ -36,7 +36,7 @@ The hook is not connected to the Studio serving router in this repository. The c
 | Gate | Status | Evidence / remaining dependency |
 |---|---|---|
 | ULPA runtime recorder implementation | IMPLEMENTED | `src/ulpa/runtime.py`; tests in `tests/test_runtime.py` |
-| Runtime recorder unit tests | NOT_RUN until branch CI completes | Must inspect actual GitHub job logs |
+| Runtime recorder unit tests | PASS — 45 tests executed | PR #11 run [49434565430](https://github.com/AppelJr/AI-SI-Universal-Loss-Prevention-Audit/actions/runs/49434565430), commit `85e3b18355ef0cd06bf7ff11f2369e96bc668708b59a5d6881157850cedf4725`; unittest log ends `Ran 45 tests` / `OK` |
 | Studio serving-router integration | BLOCKED | Requires a separate change to the serving repository and real provider call sites |
 | OpenAI / Anthropic / xAI per-invocation usage | BLOCKED | The inspected serving paths do not establish authoritative per-call usage/billing evidence |
 | SCAR hash-chain integrity | TESTABLE | Target JSONL ledger verifier |
@@ -46,3 +46,22 @@ The hook is not connected to the Studio serving router in this repository. The c
 | Watchdog / adapted CI | IMPLEMENTED | Four target workflows, branch-triggered and SHA-256-aware |
 
 **No production certification is implied by unit tests or workflow success.** Missing ledger/signing material remains NOT_RUN or BLOCKED; it must never be converted to PASS.
+
+## ULPA-FIN-001 financial measurement extension
+
+The feature branch adds a separate `ulpa.financial/1.0` contract without changing the existing `ulpa.event/1.0` allowlist or serialized shape.
+
+| Gate | Status | Evidence / remaining dependency |
+|---|---|---|
+| Per-identity financial ledger binding | IMPLEMENTED — unit verification pending | `IdentityFinancialLedger`; one hashed storage path and genesis per identity; append rejects identity mismatch |
+| Cross-identity aggregation | NOT IMPLEMENTED | No pooling or cross-identity aggregation API is provided |
+| Subscription / API / internal serving lanes | IMPLEMENTED — unit verification pending | Separate `FinancialLane` values and lane-specific authoritative evidence sources |
+| Projected savings arithmetic | IMPLEMENTED — unit verification pending | Exact integer minor-unit delta; `COUNTERFACTUAL_MODEL / PENDING` |
+| Billing reconciliation | BLOCKED | Requires authoritative evidence for the same identity/lane plus an independent evidence verifier; no live provider evidence adapter exists |
+| Independently verified savings | BLOCKED | Requires reconciled baseline/intervention evidence and an independent verifier of the exact counterfactual packet |
+| Temperature contract | IMPLEMENTED — unit verification pending | `validate_model_temperature` rejects values above 0.3; provider-serving enforcement is NOT_RUN |
+| Domain-specific medical/banking/military/education validation | NOT_RUN | This is an accounting metadata contract, not a clinical or domain decision engine; deployment validation remains separate |
+| Production SCAR signing | NOT_RUN | No real externally provisioned signer, trusted key configuration, durable sink, or independent verifier has been wired |
+| New financial acceptance tests | PASS — 60 tests executed | `tests/test_financial.py` plus existing suite; ULPA tests run 113 / job 152374332960, `Ran 60 tests` / `OK`; repository watchdog, SCAR, and runtime conformance also PASS on commit `3b0130e2e0e48ea0a4fef851e88098d6250e1d4f05f8457afab15db48ce14481` |
+
+The tests use local deterministic fixtures only for contract and arithmetic checks. They do not simulate provider integrations, billing exports, or production signatures. A unit-test PASS cannot advance provider evidence or production SCAR gates.
