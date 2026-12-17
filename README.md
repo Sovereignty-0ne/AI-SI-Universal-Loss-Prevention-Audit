@@ -3,6 +3,20 @@
 
 **Status:** Foundation implementation; not production-certified.
 
+### Evidence status reconciliation — 2026-12-15
+
+The repository ledger and the separately captured iSH device-signing evidence are different evidence surfaces. Their statuses must not be combined:
+
+| Evidence surface | Algorithm / mechanism | Current status | What it establishes |
+|---|---|---|---|
+| ULPA application ledger (`src/ulpa/ledger.py`) | SHA-256 append-only JSONL hash chain | Implemented; integrity is locally verifiable when a ledger exists | Ledger continuity and tamper detection relative to the retained chain; not signer identity or provider origin |
+| Device-side SCAR event (`scar-event.json`) | OpenSSH Ed25519, namespace `scar` | Signature verification and tamper rejection are evidenced in the supplied iSH transcript | Authenticity/integrity of that specific signed event under the listed trusted signer |
+| Device attribution receipt and final-seal artifacts | Ed25519 / SHA3-512 artifact digests | Reported verified by the owner; the supplied final-seal excerpt includes digests and final status but not the verifier success line | Evidence limited to those named device artifacts; not proof of ULPA runtime integration |
+| ULPA-to-GateOne signed SCAR adapter (`src/ulpa/attestation.py`, `src/ulpa/runtime.py`) | Sink contract plus independent verifier callback | Integration boundary implemented; live durable sink and independent production verifier NOT_RUN / NOT_VERIFIED | No claim that production ULPA invocations currently reach a persistent, owner-rooted signed SCAR ledger |
+| Production provider instrumentation and billing evidence | Provider-specific adapters and authoritative evidence | BLOCKED / NOT_RUN as detailed in the gates below | No production invocation accounting or billing reconciliation claim |
+
+The device-side Ed25519 evidence does **not** replace or upgrade the ULPA application's SHA-256 ledger. Conversely, the ULPA hash-chain description does **not** negate the separately verified device signatures. The two mechanisms serve different purposes and remain separately reported until a live, durable, independently verified adapter connects them.
+
 ULPA identifies and reduces operational loss in AI/software-intelligence workflows without collecting prompts, completions, embeddings, credentials, or raw provider payloads.
 
 ## Scope
@@ -109,3 +123,22 @@ Work is isolated on feature branches. No merge to `main` or deployment is perfor
 `src/ulpa/runtime.py` provides `ProviderInvocationRecorder` for synchronous and asynchronous serving adapters. It assigns one unique invocation reference per actual provider call, requires an opaque question reference, records success/failure metadata to the append-only ledger, and fails closed if the audit append fails. A VERIFIED event is downgraded to UNVERIFIABLE/QUARANTINE unless an independent evidence verifier returns true.
 
 The hook is a runtime integration boundary; it is not a claim that a live provider-serving router is connected. See [INTEGRATION-REVIEW.md](INTEGRATION-REVIEW.md) for the source-repository mapping, excluded workflows, and production blockers.
+
+
+## Device SCAR Evidence Update — 2026-12-15
+
+A December 2026 iSH recovery session recorded a device-side Ed25519 evidence chain. Captured terminal evidence includes successful OpenSSH verification of the `scar-event.json` signature for signer `Derek` under namespace `scar`, plus a tamper test that rejected a modified event. The event and attribution receipt signatures were reported verified in the recovery session. The owner reports that final-seal signature verification was also executed earlier in shell history; the supplied final-seal excerpt captures the SHA3-512 digests and final status output, but not the verifier's `Good "scar" signature` line itself.
+
+Final-seal manifest SHA3-512:
+
+```text
+2bea057829a468bd92f502bcd94bc44896c4d211ffea8caa86d27a67672c749cb0306353c278da80a501715ad5b6f4ec7e6d88a352db081ebfe1b4bcf0ce8471
+```
+
+Final-seal signature-file SHA3-512:
+
+```text
+cb85d1540363e30d1fb693a839d0b0995a054ae3abdf5166d79c962107d54633fef1e7b6c79c43f44d221f2ba002461fbda925209412fd8cee02797b0406c902
+```
+
+The recovery dump reports `operations.jsonl` as 21 valid JSON records, including the owner-requested shell-recovery event. These device-side signatures and digests establish evidence for the named artifacts only. They do **not** by themselves prove that this repository's runtime emits signed SCAR records, that a remote/Merkle anchor exists, or that the separate recovery delivery archive was completed. Preserve those distinctions in repository-specific implementation and release claims. The device recovery record also reports `commands.history` absent at its configured path and `scarlog.sh` not persisted; those remain open recovery-tooling items.
