@@ -37,6 +37,9 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Install declared BLAKE3 runtime dependency
+        run: python3 -m pip install --disable-pip-version-check "blake3>=1.0"
+
       - name: Run unit tests
         shell: bash
         run: |
