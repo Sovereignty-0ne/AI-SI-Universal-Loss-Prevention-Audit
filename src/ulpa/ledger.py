@@ -9,11 +9,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 
+from blake3 import blake3
+
 from .contracts import AuditEvent
 from .diamond import verify_invocation
 from .pricing import RateCard
 
-_GENESIS = "0" * 64
+_LEGACY_GENESIS = "0" * 64
+_LEGACY_SHA256_PROFILE = "ULPA-LEGACY-SHA256-UNVERSIONED-V0"
+_BLAKE3_PROFILE = "ULPA-BLAKE3-256-V1"
+_GENESIS = blake3(b"ULPA-LEDGER-GENESIS/2").hexdigest()
 _LOCK = threading.RLock()
 
 
