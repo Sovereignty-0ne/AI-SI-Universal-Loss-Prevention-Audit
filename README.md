@@ -146,4 +146,4 @@ The recovery dump reports `operations.jsonl` as 21 valid JSON records, including
 
 ## Cryptographic hash boundary
 
-New ULPA invocation and financial application-ledger records use BLAKE3-256. Existing unversioned SHA-256 records are a legacy read/verify-only compatibility profile; they are never appended to or silently rewritten. SHA-256 is otherwise reserved for exact-byte integrity checks of YAML/YML workflow files. See `docs/standards/SOVEREIGNTY-HASH-BOUNDARY-1.0.0.md`.
+New ULPA invocation and financial application-ledger records use BLAKE3-256. Existing unversioned BLAKE3 records remain verifiable under their legacy profile. Existing unversioned SHA-256 records are a legacy read/verify-only compatibility profile; they are never appended to or silently rewritten. SHA-256 is otherwise reserved for exact-byte integrity checks of YAML/YML workflow files. See `docs/standards/SOVEREIGNTY-HASH-BOUNDARY-1.0.0.md`.
