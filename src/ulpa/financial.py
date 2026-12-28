@@ -486,8 +486,10 @@ class IdentityFinancialLedger:
             if event.event_id in seen_event_ids:
                 raise FinancialContractError("duplicate event_id rejected")
             body = event.to_mapping()
+            body["hash_algorithm"] = "blake3"
+            body["hash_profile"] = BLAKE3_PROFILE
             body["prev_hash"] = previous
-            digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            digest = _financial_entry_hash(body, BLAKE3_PROFILE)
             entry = {**body, "entry_hash": digest}
             raw = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
