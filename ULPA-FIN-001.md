@@ -1,3 +1,9 @@
+## Cryptographic ledger profile
+
+New ULPA financial application-ledger records use BLAKE3-256 with the versioned profile `ULPA-FINANCIAL-BLAKE3-256-V1`. Existing unversioned SHA-256 records are recognized only as the historical `ULPA-FINANCIAL-LEGACY-SHA256-UNVERSIONED-V0` profile for read/verify compatibility; no new SHA-256 records may be appended. The verifier permits a one-way legacy-to-BLAKE3 transition while preserving the prior head hash. It rejects unknown profiles and any downgrade from BLAKE3 to the legacy profile.
+
+SHA-256 is otherwise reserved for exact-byte integrity checks of YAML/YML workflow files. Legacy storage paths are preserved in place; new identity-derived paths use BLAKE3. No historical record or path is rewritten or silently migrated.
+
 # ULPA-FIN-001 — Identity-Isolated Financial Measurement
 
 **Contract:** ULPA-FIN-001  
