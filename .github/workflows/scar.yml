@@ -35,6 +35,9 @@ jobs:
           test "$(git -C "$GITHUB_WORKSPACE" rev-parse --show-object-format)" = "sha256"
           test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
 
+      - name: Install declared BLAKE3 runtime dependency
+        run: python3 -m pip install --disable-pip-version-check "blake3>=1.0"
+
       - name: Verify SCAR integrity and accounting contract
         shell: bash
         run: |
