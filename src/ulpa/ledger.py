@@ -158,7 +158,7 @@ class HashChainLedger:
             "discarded_tokens", "correction_tokens", "reply_count", "retry_count",
         )
         for line_number, entry in enumerate(self.iter_entries(), 1):
-            payload = {key: value for key, value in entry.items() if key not in {"prev_hash", "entry_hash"}}
+            payload = {key: value for key, value in entry.items() if key not in {"prev_hash", "entry_hash", "hash_algorithm", "hash_profile"}}
             try:
                 event = AuditEvent.from_mapping(payload)
             except (TypeError, ValueError) as exc:
