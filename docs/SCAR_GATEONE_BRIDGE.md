@@ -4,7 +4,7 @@
 
 | Component | Location | Responsibility |
 |---|---|---|
-| Numeric hash-chain ledger | `ulpa.HashChainLedger` | Append-only SHA-256 chain of allowlisted invocation metrics |
+| Numeric hash-chain ledger | `ulpa.HashChainLedger` | Append-only BLAKE3-256 chain of allowlisted invocation metrics; legacy unversioned SHA-256 records read/verify-only |
 | Runtime recorder | `ulpa.ProviderInvocationRecorder` | Records metadata around actual provider calls |
 | Signed SCAR ledger | GateOne `SCARLedger` / `PersistentSCARLedger` | Device-owned signed audit events |
 | Independent verifier | Device/GateOne integration | Verifies the exact returned SCAR event and signature |
@@ -59,3 +59,8 @@ The import path and verifier function above are an integration contract illustra
 | Production cryptographic attestation | NOT_RUN until device integration executes against real keys and verifier |
 
 Unit tests in this repository validate state transitions and fail-closed behavior. They do not validate ML-DSA, ED25519, GateOne key custody, or a live provider.
+
+
+## Hash profile boundary
+
+New ULPA application and financial ledgers use BLAKE3-256. Historical unversioned SHA-256 records may be read/verified only under the named legacy compatibility profile; new SHA-256 ledger appends are forbidden. SHA-256 is otherwise reserved for exact-byte YAML/YML workflow-file integrity checks.

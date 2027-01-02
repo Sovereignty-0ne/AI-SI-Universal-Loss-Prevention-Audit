@@ -18,7 +18,13 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-GENESIS = "0" * 64
+from blake3 import blake3
+
+LEGACY_GENESIS = "0" * 64
+LEGACY_SHA256_PROFILE = "ULPA-FINANCIAL-LEGACY-SHA256-UNVERSIONED-V0"
+LEGACY_BLAKE3_PROFILE = "ULPA-FINANCIAL-LEGACY-BLAKE3-UNVERSIONED-V0"
+BLAKE3_PROFILE = "ULPA-FINANCIAL-BLAKE3-256-V1"
+GENESIS = blake3(b"ULPA-FINANCIAL-LEDGER-GENESIS/2").hexdigest()
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 MAX_MODEL_TEMPERATURE = Decimal("0.3")
@@ -57,6 +63,25 @@ class EvidenceSource(StrEnum):
 
 class FinancialContractError(ValueError):
     pass
+
+
+def _financial_profile(entry: Mapping[str, Any]) -> str:
+    if "hash_profile" not in entry and "hash_algorithm" not in entry:
+        return LEGACY_SHA256_PROFILE
+    if entry.get("hash_algorithm") == "blake3" and "hash_profile" not in entry:
+        return LEGACY_BLAKE3_PROFILE
+    if entry.get("hash_algorithm") == "blake3" and entry.get("hash_profile") == BLAKE3_PROFILE:
+        return BLAKE3_PROFILE
+    raise FinancialContractError("unknown or forbidden financial-ledger hash profile")
+
+
+def _financial_entry_hash(body: dict[str, Any], profile: str) -> str:
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+    if profile in {BLAKE3_PROFILE, LEGACY_BLAKE3_PROFILE}:
+        return blake3(encoded).hexdigest()
+    if profile == LEGACY_SHA256_PROFILE:
+        return hashlib.sha256(encoded).hexdigest()
+    raise FinancialContractError(f"unsupported financial-ledger hash profile: {profile}")
 
 
 def _identity(value: str) -> str:
@@ -404,7 +429,36 @@ class IdentityFinancialLedger:
     def __init__(self, root: str | os.PathLike[str], identity_id: str) -> None:
         self.identity_id = _identity(identity_id)
         self.root = Path(root)
-        self.path = self.root / "identities" / hashlib.sha256(identity_id.encode()).hexdigest() / "financial.jsonl"
+        self.path = self.root / "identities" / blake3(identity_id.encode()).hexdigest() / "financial.jsonl"
+        # Preserve an existing legacy storage location without recomputing or
+        # rewriting its historical path digest. Discover it by its bound identity.
+        if not self.path.exists():
+            identities_root = self.root / "identities"
+            matches = []
+            if identities_root.exists():
+                for candidate in identities_root.glob("*/financial.jsonl"):
+                    try:
+                        with candidate.open("rb") as stream:
+                            first_line = stream.readline()
+                        if not first_line.endswith(b"\n"):
+                            raise FinancialContractError(
+                                "existing identity ledger has an incomplete first record"
+                            )
+                        first_entry = json.loads(first_line)
+                        if not isinstance(first_entry, dict) or not isinstance(first_entry.get("identity_id"), str):
+                            raise FinancialContractError(
+                                "existing identity ledger cannot be safely classified"
+                            )
+                        if first_entry.get("identity_id") == self.identity_id:
+                            matches.append(candidate)
+                    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        raise FinancialContractError(
+                            "existing identity ledger cannot be safely classified; refusing a new path"
+                        ) from exc
+            if len(matches) > 1:
+                raise FinancialContractError("multiple existing ledgers found for the same identity")
+            if matches:
+                self.path = matches[0]
 
     def append(self, event: FinancialEvent) -> dict[str, Any]:
         if not isinstance(event, FinancialEvent):
@@ -432,8 +486,10 @@ class IdentityFinancialLedger:
             if event.event_id in seen_event_ids:
                 raise FinancialContractError("duplicate event_id rejected")
             body = event.to_mapping()
+            body["hash_algorithm"] = "blake3"
+            body["hash_profile"] = BLAKE3_PROFILE
             body["prev_hash"] = previous
-            digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            digest = _financial_entry_hash(body, BLAKE3_PROFILE)
             entry = {**body, "entry_hash": digest}
             raw = json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n"
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -466,24 +522,53 @@ class IdentityFinancialLedger:
         return rows()
 
     def verify(self) -> dict[str, Any]:
-        previous, count = GENESIS, 0
         errors: list[str] = []
+        previous = None
+        active_profile = None
+        count = 0
         try:
-            for number, entry in enumerate(self.iter_entries(), 1):
+            entries = list(self.iter_entries())
+            if not entries:
+                return {"valid": True, "entries": 0, "head_hash": GENESIS, "errors": ()}
+            for number, entry in enumerate(entries, 1):
                 if entry.get("identity_id") != self.identity_id:
                     errors.append(f"line {number}: identity binding mismatch")
                     break
+                try:
+                    profile = _financial_profile(entry)
+                except FinancialContractError as exc:
+                    errors.append(f"line {number}: {exc}")
+                    break
+                if active_profile is None:
+                    previous = LEGACY_GENESIS if profile == LEGACY_SHA256_PROFILE else GENESIS
+                    active_profile = profile
+                else:
+                    ranks = {
+                        LEGACY_SHA256_PROFILE: 0,
+                        LEGACY_BLAKE3_PROFILE: 1,
+                        BLAKE3_PROFILE: 2,
+                    }
+                    if ranks[profile] < ranks[active_profile]:
+                        errors.append(f"line {number}: hash-profile downgrade rejected")
+                        break
+                    active_profile = profile
                 digest = entry.get("entry_hash")
                 body = {k: v for k, v in entry.items() if k != "entry_hash"}
-                expected = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+                expected = _financial_entry_hash(body, profile)
                 if entry.get("prev_hash") != previous or digest != expected:
                     errors.append(f"line {number}: chain integrity failure")
                     break
-                FinancialEvent.from_mapping({k: v for k, v in body.items() if k != "prev_hash"})
+                FinancialEvent.from_mapping({
+                    k: v for k, v in body.items()
+                    if k not in {"prev_hash", "hash_algorithm", "hash_profile"}
+                })
                 previous, count = digest, count + 1
         except (OSError, ValueError, KeyError, TypeError) as exc:
             errors.append(f"ledger verification failed: {type(exc).__name__}: {exc}")
+        if previous is None:
+            previous = GENESIS
         return {"valid": not errors, "entries": count, "head_hash": previous, "errors": tuple(errors)}
+
 
 
 def validate_model_temperature(value: Decimal | str | int) -> Decimal:
